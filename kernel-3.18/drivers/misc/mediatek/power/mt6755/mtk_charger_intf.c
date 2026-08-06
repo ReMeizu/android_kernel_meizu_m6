@@ -149,10 +149,10 @@ static unsigned int is_chr_det(void)
 
 	vbus = battery_meter_get_charger_voltage();
 #ifdef CONFIG_MTK_PMIC_CHIP_MT6353
-	battery_log(BAT_LOG_CRTI, "[is_chr_det]vbus:%d chrdet:%d\n",
+	battery_log(BAT_LOG_FULL, "[is_chr_det]vbus:%d chrdet:%d\n",
 		vbus, pmic_get_register_value(PMIC_RGS_CHRDET));
 #else
-	battery_log(BAT_LOG_CRTI, "[is_chr_det]vbus:%d chrdet:%d\n",
+	battery_log(BAT_LOG_FULL, "[is_chr_det]vbus:%d chrdet:%d\n",
 		vbus, pmic_get_register_value(MT6351_PMIC_RGS_CHRDET));
 #endif
 
@@ -266,6 +266,8 @@ int mtk_charger_get_charger_type(struct mtk_charger_info *info, void *data)
 #if defined(CONFIG_POWER_EXT) || defined(CONFIG_FPGA_EARLY_PORTING)
 	*(CHARGER_TYPE *) (data) = STANDARD_HOST;
 #else
+	int chr_det = 0;
+
 #if defined(MTK_WIRELESS_CHARGER_SUPPORT)
 	int wireless_state = 0;
 
@@ -293,7 +295,10 @@ int mtk_charger_get_charger_type(struct mtk_charger_info *info, void *data)
 	}
 #endif /* MTK_WIRELESS_CHARGER_SUPPORT */
 
-	if (is_chr_det() == 0) {
+	chr_det = is_chr_det();
+	battery_log(BAT_LOG_CRTI, "[M6_CHG] get_charger_type chr_det=%d cached=%d\n",
+		chr_det, g_charger_type);
+	if (chr_det == 0) {
 		g_charger_type = CHARGER_UNKNOWN;
 		*(CHARGER_TYPE *) (data) = CHARGER_UNKNOWN;
 		battery_log(BAT_LOG_CRTI, "%s: return CHARGER_UNKNOWN\n", __func__);
@@ -304,6 +309,8 @@ int mtk_charger_get_charger_type(struct mtk_charger_info *info, void *data)
 	*(CHARGER_TYPE *) (data) = hw_charging_get_charger_type();
 	charging_type_det_done = KAL_TRUE;
 	g_charger_type = *(CHARGER_TYPE *) (data);
+	battery_log(BAT_LOG_CRTI, "[M6_CHG] get_charger_type detected=%d done=%d\n",
+		g_charger_type, charging_type_det_done);
 #endif
 
 	return ret;
@@ -635,6 +642,60 @@ void mtk_charger_set_info(struct mtk_charger_info *mchr_info)
 	mutex_unlock(&mtk_info_access_lock);
 }
 
+static int mtk_chg_ctrl_fallback(CHARGING_CTRL_CMD cmd, void *data)
+{
+	/*
+	 * Bring-up guard for boards where the charger IC driver has not
+	 * registered mtk_charger_info yet.  Several legacy battery paths ask
+	 * for PMIC/boot/read-only state before the charger object is ready; the
+	 * helpers below live in this file and do not require mchr_info.
+	 */
+	switch (cmd) {
+	case CHARGING_CMD_SW_INIT:
+		return mtk_charger_sw_init(NULL, data);
+	case CHARGING_CMD_SET_HV_THRESHOLD:
+		return mtk_charger_set_hv_threshold(NULL, data);
+	case CHARGING_CMD_GET_HV_STATUS:
+		return mtk_charger_get_hv_status(NULL, data);
+	case CHARGING_CMD_GET_BATTERY_STATUS:
+		return mtk_charger_get_battery_status(NULL, data);
+	case CHARGING_CMD_GET_CHARGER_DET_STATUS:
+		return mtk_charger_get_charger_det_status(NULL, data);
+	case CHARGING_CMD_GET_CHARGER_TYPE:
+		return mtk_charger_get_charger_type(NULL, data);
+	case CHARGING_CMD_GET_IS_PCM_TIMER_TRIGGER:
+		return mtk_charger_get_is_pcm_timer_trigger(NULL, data);
+	case CHARGING_CMD_GET_PLATFORM_BOOT_MODE:
+		return mtk_charger_get_platform_boot_mode(NULL, data);
+	case CHARGING_CMD_GET_POWER_SOURCE:
+		return mtk_charger_get_power_source(NULL, data);
+	case CHARGING_CMD_GET_CSDAC_FALL_FLAG:
+		return mtk_charger_get_csdac_full_flag(NULL, data);
+	case CHARGING_CMD_DISO_INIT:
+		return mtk_charger_diso_init(NULL, data);
+	case CHARGING_CMD_GET_DISO_STATE:
+		return mtk_charger_get_diso_state(NULL, data);
+	case CHARGING_CMD_SET_VBUS_OVP_EN:
+		return mtk_charger_set_vbus_ovp_en(NULL, data);
+	case CHARGING_CMD_GET_BIF_VBAT:
+		return mtk_charger_get_bif_vbat(NULL, data);
+	case CHARGING_CMD_SET_CHRIND_CK_PDN:
+		return mtk_charger_set_chrind_ck_pdn(NULL, data);
+	case CHARGING_CMD_GET_BIF_TBAT:
+		return mtk_charger_get_bif_tbat(NULL, data);
+	case CHARGING_CMD_SET_DP:
+		return mtk_charger_set_dp(NULL, data);
+	case CHARGING_CMD_GET_BIF_IS_EXIST:
+		return mtk_charger_get_bif_is_exist(NULL, data);
+	default:
+		break;
+	}
+
+	battery_log(BAT_LOG_CRTI,
+		"%s: no charger is ready for cmd %d\n", __func__, cmd);
+	return -ENODEV;
+}
+
 static int mtk_chg_ctrl_intf(const struct mtk_charger_info *mchr_info,
 	CHARGING_CTRL_CMD cmd, void *data)
 {
@@ -643,9 +704,7 @@ static int mtk_chg_ctrl_intf(const struct mtk_charger_info *mchr_info,
 
 
 	if (!mchr_info) {
-		battery_log(BAT_LOG_CRTI, "%s: no charger is ready\n",
-			__func__);
-		return -ENODEV;
+		return mtk_chg_ctrl_fallback(cmd, data);
 	}
 
 	if (!mchr_info->mchr_intf) {
@@ -662,7 +721,7 @@ static int mtk_chg_ctrl_intf(const struct mtk_charger_info *mchr_info,
 		ret = -ENOTSUPP;
 
 	if (ret == -ENOTSUPP)
-		battery_log(BAT_LOG_CRTI, "%s: function %d is not support\n",
+		battery_log(BAT_LOG_FULL, "%s: function %d is not support\n",
 			__func__, cmd);
 	else if (ret < 0)
 		battery_log(BAT_LOG_CRTI, "%s: function %d failed, ret = %d\n",
