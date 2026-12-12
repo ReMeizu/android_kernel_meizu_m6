@@ -41,13 +41,10 @@ for matching panel, touch, power and storage resources.
 The inherited `README_Kernel.txt` names a Huawei donor target. Use the Meizu
 defconfig above for this branch.
 
-## Related branches
+## Related trees
 
-- [M6 kernel-only snapshot](https://github.com/nomorecoolnicknames/android_kernel_meizu_m6/tree/main)
-- [M6 3.18.140 BSP](https://github.com/nomorecoolnicknames/android_kernel_meizu_m6/tree/m6-linux-3.18.140)
-- [M6T board adaptation](https://github.com/nomorecoolnicknames/android_kernel_meizu_m6/tree/m6t-linux-3.18)
-- [U10 unapplied patches](https://github.com/nomorecoolnicknames/android_kernel_meizu_m6/tree/u10-linux-3.18-patches)
-- [U20 resource fragments](https://github.com/nomorecoolnicknames/android_kernel_meizu_m6/tree/u20-linux-3.18)
+- [Meizu M6 device tree](https://github.com/ReMeizu/android_device_meizu_m6/tree/lineage-16.0)
+- [Meizu M6T device tree](https://github.com/ReMeizu/android_device_meizu_m6t/tree/lineage-16.0)
 
 ## Credits and licensing
 
@@ -56,4 +53,4 @@ authors remain credited in Git history and per-file notices. See
 [COPYING](kernel-3.18/COPYING); individual files may carry additional terms.
 Device firmware, calibration and Android vendor libraries are separate inputs.
 
-[ReMeizu project status](https://github.com/nomorecoolnicknames/remeizu/blob/main/PROJECT_STATUS.md)
+[ReMeizu source index](https://github.com/ReMeizu)

@@ -2,8 +2,7 @@
  * AWINIC AW8738 1-wire (pulse-controlled) class-D speaker PA driver.
  *
  * Re-implemented for the Meizu M6 (M711H) LineageOS 3.18 kernel from the
- * reverse-engineered stock Flyme 7.1.2.0G vmlinux (see
- * /srv/forge/work/m6-gate-audio/AW8738_REVERSE.md). The MTK audio HAL
+ * stock Flyme 7.1.2.0G kernel. The MediaTek audio HAL
  * (AudioALSACodecDeviceOutSpeakerAWINIC) opens /dev/aw8738 and selects the
  * amp gain/enable mode purely via ioctl; the chip latches its mode from the
  * number of EN rising edges in a short window (1-wire pulse interface).
